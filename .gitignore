@@ -1,0 +1,6 @@
+extracted_nsis/
+app/
+*.exe
+generated-keys.txt
+node_modules/
+app_src/node_modules/
