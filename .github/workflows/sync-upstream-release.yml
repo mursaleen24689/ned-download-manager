@@ -73,13 +73,13 @@ jobs:
           }
 
           # Point updater to this repository
-          @"
-owner: mursaleen24689
-repo: ned-download-manager
-provider: github
-releaseType: release
-updaterCacheDirName: ned-download-manager-updater
-"@ | Set-Content -Path "app\resources\app-update.yml" -Encoding UTF8
+          @(
+            'owner: mursaleen24689'
+            'repo: ned-download-manager'
+            'provider: github'
+            'releaseType: release'
+            'updaterCacheDirName: ned-download-manager-updater'
+          ) -join "`n" | Set-Content -Path "app\resources\app-update.yml" -Encoding UTF8
 
           # Repack app.asar
           npx -y @electron/asar pack "upstream_src" "app\resources\app.asar" --unpack "**/node_modules/ffmpeg-static/**"
