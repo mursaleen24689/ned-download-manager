@@ -91,7 +91,7 @@ async function connectInstalledBrowsers({ dataDirectory, integrationRoot, localA
             if(installed&&!ownExtension){
               const manifest=JSON.parse(await fs.readFile(path.join(installed,'manifest.json'),'utf8'));
               const background=await fs.readFile(path.join(installed,'background.js'),'utf8');
-              ownExtension=manifest.name==='Awesome Downloader Integration'&&manifest.background?.service_worker==='background.js'&&background.includes("const HOST = 'com.awesome.downloader'");
+              ownExtension=(manifest.name==='Awesome Downloader Integration'||manifest.name==='NED Download Manager Integration')&&manifest.background?.service_worker==='background.js'&&background.includes("const HOST = 'com.awesome.downloader'");
             }
             if (ownExtension) { ids.add(id); matchedProfiles.add(profile.name); }
           }
