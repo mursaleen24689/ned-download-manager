@@ -1,0 +1,105 @@
+name: Sync Upstream Release
+
+on:
+  schedule:
+    # Check every 6 hours for new releases from Ahmadkhattak1/awesome-downloader
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout NED Download Manager
+        uses: actions/checkout@v4
+
+      - name: Check latest upstream release
+        id: check
+        shell: pwsh
+        run: |
+          $upstream = Invoke-RestMethod -Uri "https://api.github.com/repos/Ahmadkhattak1/awesome-downloader/releases/latest" -Headers @{ "User-Agent" = "ned-download-manager-sync" }
+          $latestTag = $upstream.tag_name
+          Write-Host "Upstream latest tag: $latestTag"
+          "upstream_tag=$latestTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+          $asset = $upstream.assets | Where-Object { $_.name -like "*Setup*.exe" } | Select-Object -First 1
+          if (-not $asset) {
+            Write-Host "No Setup.exe asset found in upstream release."
+            "should_build=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          "asset_url=$($asset.browser_download_url)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+          try {
+            $ours = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/tags/$latestTag" -Headers @{ "User-Agent" = "ned-download-manager-sync" }
+            Write-Host "Release $latestTag already exists in ${{ github.repository }}."
+            "should_build=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } catch {
+            Write-Host "New release $latestTag detected! Will build and publish."
+            "should_build=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Download upstream installer
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "${{ steps.check.outputs.asset_url }}" -OutFile "upstream-setup.exe"
+
+      - name: Extract and apply NED Download Manager branding
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          & "C:\Program Files\7-Zip\7z.exe" x -y "upstream-setup.exe" -o"extracted_nsis" | Out-Null
+          New-Item -ItemType Directory -Force -Path "app" | Out-Null
+          & "C:\Program Files\7-Zip\7z.exe" x -y "extracted_nsis\`$PLUGINSDIR\app-64.7z" -o"app" | Out-Null
+
+          # Extract upstream app.asar
+          npx -y @electron/asar extract "app\resources\app.asar" "upstream_src"
+
+          # Overlay NED Download Manager customizations
+          Copy-Item -Force "app_src\desktop\license.cjs" "upstream_src\desktop\license.cjs"
+          Copy-Item -Force "app_src\desktop\license-window.cjs" "upstream_src\desktop\license-window.cjs"
+          Copy-Item -Force "app_src\assets\app-icon.png" "upstream_src\assets\app-icon.png"
+          Copy-Item -Force "app_src\extension\icons\*.png" "upstream_src\extension\icons\"
+          Copy-Item -Force "app_src\extension\content.js" "upstream_src\extension\content.js"
+          if (Test-Path "app\resources\browser\extension\icons") {
+            Copy-Item -Force "app_src\extension\icons\*.png" "app\resources\browser\extension\icons\"
+          }
+          if (Test-Path "app\resources\browser\extension\content.js") {
+            Copy-Item -Force "app_src\extension\content.js" "app\resources\browser\extension\content.js"
+          }
+
+          # Point updater to this repository
+          @"
+owner: mursaleen24689
+repo: ned-download-manager
+provider: github
+releaseType: release
+updaterCacheDirName: ned-download-manager-updater
+"@ | Set-Content -Path "app\resources\app-update.yml" -Encoding UTF8
+
+          # Repack app.asar
+          npx -y @electron/asar pack "upstream_src" "app\resources\app.asar" --unpack "**/node_modules/ffmpeg-static/**"
+
+      - name: Build NED-Download-Manager-Setup.exe
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          $version = "${{ steps.check.outputs.upstream_tag }}".TrimStart('v')
+          $nsi = Get-Content "installer.nsi" -Raw
+          $nsi = $nsi -replace 'C:\\Users\\DISPATCH\\\.gemini\\antigravity\\scratch\\ned-downloader\\', ''
+          $nsi = $nsi -replace '"DisplayVersion" "[^"]+"', "`"DisplayVersion`" `"$version`""
+          Set-Content "installer-ci.nsi" $nsi -Encoding UTF8
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "installer-ci.nsi"
+
+      - name: Publish Release to GitHub
+        if: steps.check.outputs.should_build == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.check.outputs.upstream_tag }}"
+          gh release create "$tag" "NED-Download-Manager-Setup.exe" --title "NED Download Manager $tag" --notes "Automated NED Download Manager build synced from upstream release $tag."
