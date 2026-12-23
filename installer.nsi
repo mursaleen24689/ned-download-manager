@@ -14,7 +14,7 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Awesome Downloader.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\NED Download Manager.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch NED Download Manager"
 !insertmacro MUI_PAGE_FINISH
 
@@ -40,9 +40,9 @@ Section "NED Download Manager" SecMain
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\NED Download Manager"
-  CreateShortcut "$SMPROGRAMS\NED Download Manager\NED Download Manager.lnk" "$INSTDIR\Awesome Downloader.exe" "" "$INSTDIR\ned-logo.ico" 0
+  CreateShortcut "$SMPROGRAMS\NED Download Manager\NED Download Manager.lnk" "$INSTDIR\NED Download Manager.exe" "" "$INSTDIR\ned-logo.ico" 0
   CreateShortcut "$SMPROGRAMS\NED Download Manager\Uninstall NED Download Manager.lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\ned-logo.ico" 0
-  CreateShortcut "$DESKTOP\NED Download Manager.lnk" "$INSTDIR\Awesome Downloader.exe" "" "$INSTDIR\ned-logo.ico" 0
+  CreateShortcut "$DESKTOP\NED Download Manager.lnk" "$INSTDIR\NED Download Manager.exe" "" "$INSTDIR\ned-logo.ico" 0
 
   ; Auto-register Chrome & Edge extension via external extension update URL
   WriteRegStr HKCU "Software\Google\Chrome\Extensions\dnolinbkicmedadaigcedkmndcpahmml" "update_url" "https://clients2.google.com/service/update2/crx"
