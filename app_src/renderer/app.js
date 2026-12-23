@@ -80,11 +80,11 @@ function showBrowserDetail(name) {
   primary.dataset.action = browser.storeUrl && !enableExisting && !browser.connected ? 'store' : browser.name === 'Firefox' ? 'prepare' : 'open';
   primary.textContent = primary.dataset.action === 'store' ? (browser.setupState === 'removed' ? 'Reinstall extension' : 'Install browser extension') : `Open ${browser.name}`;
   storeFallback.hidden = !browser.storeUrl || primary.dataset.action === 'store';
-  $('#browser-detail-summary').textContent = browser.connected ? 'The extension and desktop connector are ready. Refresh an existing video tab if its download button is missing.' : browser.setupState === 'removed' ? `${browser.name} remembers an earlier removal and will not add this extension automatically. Reinstall it from the official store to reconnect.` : browser.setupState === 'approval' ? `${browser.name} has downloaded the extension. Enable it in the browser to finish setup.` : browser.setupState === 'disabled' ? `The extension is installed but disabled. Enable it in ${browser.name} to reconnect.` : 'Complete this one-time setup for this browser. If you just installed the app, fully close and reopen this browser to see its extension approval prompt.';
+  $('#browser-detail-summary').textContent = browser.connected ? 'The extension and desktop connector are ready. Refresh an existing video tab if its download button is missing.' : browser.setupState === 'removed' ? `${browser.name} remembers an earlier removal and will not add this extension automatically. Load the included folder using the steps below.` : browser.setupState === 'approval' ? `${browser.name} has downloaded the extension. Enable it in the browser to finish setup.` : browser.setupState === 'disabled' ? `The extension is installed but disabled. Enable it in ${browser.name} to reconnect.` : 'Use the bundled NED extension. Disable any older downloader extension to avoid duplicate prompts.';
   const steps = $('#browser-steps'); steps.replaceChildren();
   const texts = browser.storeUrl && (enableExisting || browser.connected) ? [
-    `Click Open ${browser.name}. Use the browser's Action required menu to enable Awesome Downloader Integration if that prompt is shown.`,
-    `Otherwise, enter ${browser.extensionPage} in the address bar and enable Awesome Downloader Integration.`,
+    `Click Open ${browser.name}. Use the browser's Action required menu to enable NED Download Manager Integration if that prompt is shown.`,
+    `Otherwise, enter ${browser.extensionPage} in the address bar and enable NED Download Manager Integration.`,
     'Return here and click Refresh, then reload your video page. If the extension is missing, use Install from Web Store.'
   ] : browser.storeUrl ? [
     `Click ${browser.setupState === 'removed' ? 'Reinstall extension' : 'Install browser extension'} to open the official Chrome Web Store listing in this browser.`,

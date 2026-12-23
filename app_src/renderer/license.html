@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
+<title>NED Download Manager • License</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:#142d45;font:14px/1.45 "Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:15px;padding:23px 28px;background:#102f50;color:white}
+img{width:54px;border-radius:50%;background:white}h1{margin:1px 0;font-size:23px;font-weight:600}
+small{font-weight:600;color:#92e4d8;letter-spacing:1.6px}main{padding:22px 28px}
+strong{color:#076653}section{margin:18px 0}label{font-weight:600;display:block;margin-bottom:5px}
+p{color:#485f76;margin:6px 0 12px}aside{display:flex;align-items:center;gap:10px}
+code,textarea{background:white;border:1px solid #cbd7e3;border-radius:7px;padding:11px;font:14px Consolas,monospace;flex:1}
+textarea{width:100%;resize:none;height:76px;display:block;margin-bottom:12px}
+button{padding:10px 15px;font:600 14px "Segoe UI";background:white;border:1px solid #b7c9dc;border-radius:7px;color:#15395a;cursor:pointer}
+button:hover{border-color:#007865}#activate,#done{background:#006759;color:white;border-color:#006759;margin-left:auto}
+button:focus-visible,textarea:focus{outline:3px solid #60b8fc}#message{color:#a13024}
+</style>
+<header><img alt="" src="../assets/app-icon.png"><div><small>NED DOWNLOAD MANAGER</small><h1 id="title">Activate your license</h1></div></header>
+<main><strong id="status"></strong>
+<section><label>Installation ID</label><aside><code id="id"></code><button id="copy">Copy ID</button></aside>
+<p id="hint">Send this ID to the license owner. You’ll receive a file or code for this installation. Activation works offline.</p></section>
+<section id="form"><label for="key">License code</label><textarea spellcheck="false" id="key" placeholder="Paste your NED1 code or open a .ned file below"></textarea>
+<aside><button id="file">Open license file</button><button id="activate">Activate</button></aside></section>
+<p role="status" id="message"></p><button id="done" hidden>Done</button></main><script src="license.js"></script></html>

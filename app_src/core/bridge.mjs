@@ -25,6 +25,7 @@ export async function startBridge(engine, { dataDirectory, port = 17843, onDownl
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if(engine.license && !engine.license.isActivated()) return answer(403,{error:'Activate NED Download Manager in Help to use browser integration.'});
       if(req.url==='/formats')return answer(200,{ok:true,items:await youtubeFormats(body.url)});
       // Browser callers cannot select filesystem destinations or arbitrary app actions.
       const payload = { url: body.url, youtubeFormat:body.youtubeFormat, sabr:body.sabr, startNow: body.startNow === true, audioUrl: body.audioUrl, outputFormat:body.outputFormat, urls: body.urls, filename: body.filename, referer: body.referer, headers: body.headers };

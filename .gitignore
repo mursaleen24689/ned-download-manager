@@ -4,3 +4,12 @@ app/
 generated-keys.txt
 node_modules/
 app_src/node_modules/
+
+*issuer.pem
+*.ned
+*.zip
+chat-export.txt
+uninstall-files.nsh
+app_src/integration/runtime-path.txt
+app_src/integration/desktop-launch.json
+app_src/integration/native-host.cmd

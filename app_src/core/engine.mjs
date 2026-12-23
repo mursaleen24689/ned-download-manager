@@ -43,12 +43,14 @@ const categoryFor = name => Object.entries(CATEGORY).find(([, re]) => re.test(na
 const failure = (message, retryable = false, retryDelay = null) => Object.assign(new Error(message), { retryable, retryDelay });
 
 export class DownloadEngine extends EventEmitter {
-  constructor({ dataDirectory, downloadDirectory, tickMs = 500 }) {
+  constructor({ dataDirectory, downloadDirectory, license, tickMs = 500 }) {
     super();
+    this.license = license;
+    if (license) this.on('complete', () => license.recordDownload());
     this.dataDirectory = dataDirectory;
     this.statePath = path.join(dataDirectory, 'downloads.json');
     this.partsDirectory = path.join(dataDirectory, 'parts');
-    this.settings = { defaultDirectory: downloadDirectory, maxConcurrent: 3, connections: 8, speedLimitKbps: 0, categoryDirectories: {}, notifyOnComplete: true, revealOnComplete: false, confirmBrowserDownloads: true, startWithWindows: true };
+    this.settings = { defaultDirectory: downloadDirectory, maxConcurrent: 3, connections: 8, speedLimitKbps: 0, categoryDirectories: {}, notifyOnComplete: true, revealOnComplete: false, confirmBrowserDownloads: true, startWithWindows: false };
     this.downloads = [];
     this.jobs = new Map();
     this.persistChain = Promise.resolve();
@@ -188,6 +190,7 @@ export class DownloadEngine extends EventEmitter {
     for (const d of this.downloads) {
       if (d.status === 'scheduled' && new Date(d.scheduledAt).getTime() <= Date.now()) d.status = 'queued';
       if (d.status === 'queued' && !this.jobs.has(d.id) && this.jobs.size < this.settings.maxConcurrent) {
+        if (this.license && !this.license.canDownload(this.jobs.size)) continue;
         const controller = new AbortController();
         const job = { controller, promise: null };
         this.jobs.set(d.id, job);

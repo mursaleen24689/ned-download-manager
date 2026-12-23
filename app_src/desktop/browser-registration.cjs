@@ -22,14 +22,14 @@ function browserSpec(browser) {
 async function registerBrowser({ browser, extensionId }, { dataDirectory, integrationRoot }) {
   const spec=browserSpec(browser);
   if (typeof extensionId !== 'string' || !(spec.firefox ? /^[A-Za-z0-9@._{}-]{1,128}$/ : /^[a-p]{32}$/).test(extensionId)) throw new Error('Copy the extension ID from your browser’s extensions page.');
-  const host = 'com.awesome.downloader';
+  const host = 'com.ned.downloadmanager';
   const key = `HKCU\\Software\\${spec.registry}\\NativeMessagingHosts\\${host}`;
   const folder = path.join(dataDirectory, 'NativeMessaging');
   // Opera and Chrome intentionally share the Chrome registry location and
   // therefore one allow-list manifest instead of replacing each other.
-  const manifestName=browser==='Opera'?'Chrome':browser;
+  const manifestName='NED-'+(browser==='Opera'?'Chrome':browser);
   const manifestPath = path.join(folder, `${manifestName}.json`);
-  const manifest = { name: host, description: 'Awesome Downloader browser bridge', path: path.join(integrationRoot, 'integration', 'native-host.exe'), type: 'stdio' };
+  const manifest = { name: host, description: 'NED Download Manager browser bridge', path: path.join(integrationRoot, 'integration', 'native-host.exe'), type: 'stdio' };
   if (spec.firefox) manifest.allowed_extensions = [extensionId];
   else manifest.allowed_origins = [`chrome-extension://${extensionId}/`];
   await fs.access(manifest.path);
@@ -91,7 +91,7 @@ async function connectInstalledBrowsers({ dataDirectory, integrationRoot, localA
             if(installed&&!ownExtension){
               const manifest=JSON.parse(await fs.readFile(path.join(installed,'manifest.json'),'utf8'));
               const background=await fs.readFile(path.join(installed,'background.js'),'utf8');
-              ownExtension=(manifest.name==='Awesome Downloader Integration'||manifest.name==='NED Download Manager Integration')&&manifest.background?.service_worker==='background.js'&&background.includes("const HOST = 'com.awesome.downloader'");
+              ownExtension=(manifest.name==='NED Download Manager Integration')&&manifest.background?.service_worker==='background.js'&&background.includes("const HOST = 'com.ned.downloadmanager'");
             }
             if (ownExtension) { ids.add(id); matchedProfiles.add(profile.name); }
           }

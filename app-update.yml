@@ -1,0 +1,5 @@
+owner: mursaleen24689
+repo: ned-download-manager
+provider: github
+releaseType: release
+updaterCacheDirName: ned-download-manager-updater

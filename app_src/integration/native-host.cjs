@@ -159,7 +159,7 @@ function runNativeHost({input=process.stdin,output=process.stdout,configPath}={}
         }
         output.write(encodeMessage(result));
       }
-      catch(error) { output.write(encodeMessage({ok:false,error:error.code === 'ENOENT' || error.code === 'ECONNREFUSED' ? 'Start Awesome Downloader before sending downloads.' : error.message})); }
+      catch(error) { output.write(encodeMessage({ok:false,error:error.code === 'ENOENT' || error.code === 'ECONNREFUSED' ? 'Start NED Download Manager before sending downloads.' : error.message})); }
       finally { pendingCount--; }
     });
   });

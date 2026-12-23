@@ -5,7 +5,7 @@ if (process.argv.includes('--native-host')) {
   require('../integration/native-host.cjs').runNativeHost();
 } else {
   const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Tray, Menu, nativeImage, Notification } = require('electron');
-  app.setName('Awesome Downloader');
+  app.setName('NED Download Manager');
   // AppData writes can be virtualized when launched by an MSIX development app.
   // Chrome launched normally must see the same connector, bridge, and history.
   const sharedDataDirectory = path.join(app.getPath('home'), '.awesome-downloader');
@@ -34,10 +34,11 @@ if (process.argv.includes('--native-host')) {
       } catch (error) { if (!['ENOENT','EEXIST'].includes(error.code)) throw error; }
       const { DownloadEngine } = await import('../core/engine.mjs');
       const { startBridge } = await import('../core/bridge.mjs');
-      engine = await new DownloadEngine({ dataDirectory: app.getPath('userData'), downloadDirectory: app.getPath('downloads') }).init();
+      const license = require('./license.cjs').createLicenseManager(sharedDataDirectory);
+      engine = await new DownloadEngine({ license, dataDirectory: app.getPath('userData'), downloadDirectory: app.getPath('downloads') }).init();
       const syncStartupSetting = () => {
         if (process.platform !== 'win32' || !app.isPackaged) return;
-        app.setLoginItemSettings({ openAtLogin: engine.settings.startWithWindows !== false, path: app.getPath('exe'), args: ['--background'] });
+        app.setLoginItemSettings({ openAtLogin: engine.settings.startWithWindows === true, path: app.getPath('exe'), args: ['--background'] });
       };
       syncStartupSetting();
       const fileIcons = require('./file-icons.cjs').createFileIconProvider({
@@ -88,6 +89,17 @@ if (process.argv.includes('--native-host')) {
       await require('node:fs/promises').writeFile(path.join(integrationRoot, 'integration', 'desktop-launch.json'), JSON.stringify({executable:app.getPath('exe'),args:app.isPackaged ? ['--browser-download'] : [root,'--browser-download']}));
       const connectBrowsers = async () => {
         try {
+          if (!license.isActivated()) return;
+          const registration = require('./browser-registration.cjs');
+          const { EXTENSION_ID } = require('./extension-store.cjs');
+          // Authorize the bundled identity even before the browser saves its profile.
+          if (!connectBrowsers.prepared) {
+            for (const browser of ['Chrome','Edge','Brave']) {
+              if (await browserSetup.findBrowserExecutable(browser))
+                await registration.registerBrowser({browser,extensionId:EXTENSION_ID},{dataDirectory:sharedDataDirectory,integrationRoot});
+            }
+            connectBrowsers.prepared = true;
+          }
           const inspectedBrowsers = await require('./browser-registration.cjs').connectInstalledBrowsers({ dataDirectory: app.getPath('userData'), integrationRoot }, { includeSetupState: true });
           connectedBrowsers = inspectedBrowsers.filter(browser => browser.connected);
           const setupStates = new Map(inspectedBrowsers.map(browser => [browser.browser, browser.setupState]));
@@ -126,9 +138,12 @@ if (process.argv.includes('--native-host')) {
       const integrationInfo = () => ({ port: bridge?.port || null, connectedBrowsers, browsers, connectionError, extensionPath: path.join(integrationRoot, 'extension'), integrationPath: path.join(integrationRoot, 'integration'), packaged: app.isPackaged, executable: app.getPath('exe') });
       const snapshot = () => ({ ...engine.snapshot(), integration: integrationInfo(), fileIcons: fileIcons.snapshot() });
       const shutdownServices = () => shutdownPromise ||= Promise.resolve().then(() => bridge?.close()).then(() => engine?.close());
-      const license = require('./license.cjs').createLicenseManager(app.getPath('userData'));
+
       const { openLicenseWindow, registerLicenseIpc } = require('./license-window.cjs');
-      registerLicenseIpc(license);
+      registerLicenseIpc(license, () => {
+        engine.tick();
+        connectBrowsers().catch(error => dialog.showErrorBox('Browser setup', error.message));
+      });
       const requireLicense = (featureName = 'this feature') => {
         if (license.isActivated()) return true;
         openLicenseWindow({ parent: window, iconPath: appIconPath, license });
@@ -227,9 +242,7 @@ if (process.argv.includes('--native-host')) {
             openLicenseWindow({ parent: window, iconPath: appIconPath, license });
             throw new Error(`Free trial limit reached (${license.MAX_FREE_DOWNLOADS} downloads). Please activate NED Download Manager with a license key to continue downloading.`);
           }
-          const result = await engine.add(data);
-          license.recordDownload();
-          return result;
+          return engine.add(data);
         },
         review: data => engine.reviewDownload(data),
         action: async ({ id, action }) => {
@@ -243,7 +256,13 @@ if (process.argv.includes('--native-host')) {
             if (d.status !== 'complete' || !d.path) throw new Error('This download has not finished.');
             await new Promise((resolve,reject)=>require('node:child_process').execFile(path.join(process.env.SystemRoot||'C:\\Windows','System32','OpenWith.exe'),[d.path],{windowsHide:true},error=>error?reject(error):resolve()));
           } else if (action === 'reveal') { if (d.path) shell.showItemInFolder(d.path); else await shell.openPath(d.directory); }
-          else return engine.action(id, action);
+          else {
+            if (['resume','start','retry'].includes(action) && !license.canDownload()) {
+              openLicenseWindow({parent:window,iconPath:appIconPath});
+              throw Error('Your free downloads have been used.');
+            }
+            return engine.action(id, action);
+          }
         },
         settings: async data => { const result = await engine.updateSettings(data); syncStartupSetting(); return result; },
         chooseDirectory: async (_data, senderWindow) => {
@@ -287,6 +306,7 @@ if (process.argv.includes('--native-host')) {
       };
       for (const [name, handler] of Object.entries(handlers)) ipcMain.handle(`downloader:${name}`, (event, data) => {
         if (![window,integrationWindow,optionsWindow,addWindow,schedulerWindow,...progressWindows.values()].some(w=>w&&!w.isDestroyed()&&event.senderFrame===w.webContents.mainFrame)) throw new Error('Untrusted renderer.');
+        if (['registerBrowser','browserSetup'].includes(name) && !license.isActivated()) throw Error('Activate browser integration in Help first.');
         return handler(data, BrowserWindow.fromWebContents(event.sender));
       });
       ipcMain.handle('downloader:closeProgress',event=>{if(integrationWindow&&!integrationWindow.isDestroyed()&&event.senderFrame===integrationWindow.webContents.mainFrame){integrationWindow.close();return;}if(optionsWindow&&!optionsWindow.isDestroyed()&&event.senderFrame===optionsWindow.webContents.mainFrame){optionsWindow.close();return;}if(addWindow&&!addWindow.isDestroyed()&&event.senderFrame===addWindow.webContents.mainFrame){addWindow.close();return;}if(schedulerWindow&&!schedulerWindow.isDestroyed()&&event.senderFrame===schedulerWindow.webContents.mainFrame){schedulerWindow.close();return;}for(const progress of progressWindows.values())if(event.senderFrame===progress.webContents.mainFrame){progress.close();break;}});
@@ -360,7 +380,7 @@ if (process.argv.includes('--native-host')) {
         app,
         dialog,
         getWindow: () => window,
-        activeDownloadCount: () => engine.downloads.filter(download => ['connecting','downloading','assembling'].includes(download.status)).length,
+        activeDownloadCount: () => engine.downloads.filter(download => ['probing','connecting','downloading','assembling'].includes(download.status)).length,
         notify: (title, body, onClick) => {
           if (!Notification.isSupported()) return;
           const notification = new Notification({ title, body });

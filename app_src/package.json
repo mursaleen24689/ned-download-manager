@@ -1,15 +1,15 @@
 {
-  "name": "awesome-downloader",
-  "version": "0.1.2",
+  "name": "ned-download-manager",
+  "version": "0.3.0",
   "description": "A Windows download manager with segmented transfers and browser video capture",
   "main": "desktop/main.cjs",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/Ahmadkhattak1/awesome-downloader.git"
+    "url": "https://github.com/mursaleen24689/ned-download-manager.git"
   },
   "bugs": {
-    "url": "https://github.com/Ahmadkhattak1/awesome-downloader/issues"
+    "url": "https://github.com/mursaleen24689/ned-download-manager/issues"
   },
   "author": "Awesome Downloader contributors",
   "license": "MIT",
@@ -22,5 +22,6 @@
     "app-builder-lib": {
       "minimatch": "11.0.1"
     }
-  }
+  },
+  "productName": "NED Download Manager"
 }
