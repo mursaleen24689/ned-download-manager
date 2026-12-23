@@ -88,6 +88,9 @@ jobs:
         if: steps.check.outputs.should_build == 'true'
         shell: pwsh
         run: |
+          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+          }
           $version = "${{ steps.check.outputs.upstream_tag }}".TrimStart('v')
           $nsi = Get-Content "installer.nsi" -Raw
           $nsi = $nsi -replace 'C:\\Users\\DISPATCH\\\.gemini\\antigravity\\scratch\\ned-downloader\\', ''
