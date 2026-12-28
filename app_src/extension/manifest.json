@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NED Download Manager Integration",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Send links and detected direct video downloads to NED Download Manager for Windows.",
   "permissions": [
     "nativeMessaging",

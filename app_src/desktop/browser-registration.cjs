@@ -128,8 +128,11 @@ async function connectInstalledBrowsers({ dataDirectory, integrationRoot, platfo
             if (id === require('./extension-store.cjs').EXTENSION_ID) {
               if (inspected.state === 'connected') {
                 ids.add(id); matchedProfiles.add(profile.name);
+                continue;
               }
-              continue;
+              // Unpacked Chrome entries can contain just location and an absolute path.
+              // Fall through to validate the actual folder, never a disabled or removed entry.
+              if (inspected.state !== 'missing' || entry?.location !== 4) continue;
             }
             if (require('./browser-extension-state.cjs').disabled(entry)) continue;
             if (!/^[a-p]{32}$/.test(id) || !entry.path || !path.isAbsolute(entry.path)) continue;

@@ -148,3 +148,19 @@ for (const platform of ['darwin','linux']) {
     assert.deepEqual(calls,[{browser:'Brave',extensionId:'c'.repeat(32)}]);
   });
 }
+
+// NED browser regressions
+test('unpacked NED with only Chrome location and path is detected unless disabled',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'ned-unpacked-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const integrationRoot=path.join(root,'BrowserIntegration'),extension=path.join(integrationRoot,'extension');
+  const profile=path.join(root,BROWSERS.Chrome.data,'Default');
+  await fs.mkdir(profile,{recursive:true});await fs.mkdir(extension,{recursive:true});
+  const {EXTENSION_ID}=require('../desktop/extension-store.cjs');
+  for(const [extra,expected] of [[{},true],[{disable_reasons:[1]},false],[{state:0},false],[{path:path.join(root,'missing')},false]]){
+    const entry={location:4,path:extension,...extra};
+    await fs.writeFile(path.join(profile,'Secure Preferences'),JSON.stringify({extensions:{settings:{[EXTENSION_ID]:entry}}}));
+    const results=await connectInstalledBrowsers({integrationRoot,localAppData:root,roamingAppData:root,platform:'win32'},{includeSetupState:true,register:async()=>{}});
+    assert.equal(results.find(r=>r.browser==='Chrome').connected,expected);
+  }
+});

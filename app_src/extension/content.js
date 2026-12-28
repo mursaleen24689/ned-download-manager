@@ -202,6 +202,8 @@
     const clips=[];
     if(typeof getComputedStyle!=='function')return clips;
     for(let node=video.parentElement;node&&node!==document.documentElement&&clips.length<8;node=node.parentElement){
+      // YouTube scrolls inside its app shell. Its zero-height body does not clip the player.
+      if (node === document.body && /(^|[.])youtube[.]com$/.test(location.hostname)) break;
       const style=getComputedStyle(node);
       if(/(hidden|scroll|auto|clip)/.test(`${style.overflow||''} ${style.overflowX||''} ${style.overflowY||''}`))clips.push(node);
     }
@@ -222,7 +224,7 @@
   function position() {
     if(!connected())return;
     for (const record of records) {
-      if (!record.video.isConnected) { resizeObserver.unobserve(record.video); intersectionObserver.unobserve(record.video); record.sourceObserver.disconnect(); globalThis.nedClickGuard?.unregister(record.host); record.host.remove(); records.delete(record); continue; }
+      if (!record.video.isConnected) { resizeObserver.unobserve(record.video); intersectionObserver.unobserve(record.video); record.sourceObserver.disconnect(); globalThis.nedClickGuard?.unregister(record.host); record.host.remove(); records.delete(record); seen.delete(record.video); continue; }
       const identity=mediaIdentity(record.video);if(identity!==record.identity){record.identity=identity;record.dismissed=false;closeChooser(record);}
       const fullscreen=document.fullscreenElement;
       const parent=fullscreen && fullscreen !== record.video && fullscreen.contains(record.video) ? fullscreen : topLayerAncestor(record.video) || document.documentElement;
@@ -235,7 +237,8 @@
       // Inside a dialog or fullscreen element the bar would be clipped above the video.
       // The minimal button always sits inside the player's corner.
       const minimal = record.style === 'minimal';
-      const above = !minimal && parent === document.documentElement && visibleRect.top >= height + 6;
+      const inPlayer = /(^|[.])youtube[.]com$/.test(location.hostname) && record.video.closest?.('#movie_player');
+      const above = !inPlayer && !minimal && parent === document.documentElement && visibleRect.top >= height + 6;
       const top=Math.max(5, Math.min(innerHeight - height - 5,above ? visibleRect.top-height-4 : visibleRect.top+(minimal?8:4)));
       const left=Math.max(5, Math.min(innerWidth - width - 5, visibleRect.right - width - 8));
       // Inside a transformed dialog, fixed positions are relative to the
@@ -273,7 +276,11 @@
     if(event?.composedPath?.().some(node=>[...records].some(record=>node===record.host)))return;
     closeChoosers();schedulePosition();
   }
-  addEventListener('scroll', onScroll, {capture:true,signal:listeners.signal}); addEventListener('resize', position, {signal:listeners.signal});addEventListener('popstate',position,{signal:listeners.signal});addEventListener('hashchange',position,{signal:listeners.signal}); document.addEventListener('fullscreenchange',position,{signal:listeners.signal});document.addEventListener('yt-navigate-finish',position,{signal:listeners.signal});
+  addEventListener('scroll', onScroll, {capture:true,signal:listeners.signal}); addEventListener('resize', position, {signal:listeners.signal});addEventListener('popstate',position,{signal:listeners.signal});addEventListener('hashchange',position,{signal:listeners.signal}); document.addEventListener('fullscreenchange',position,{signal:listeners.signal});document.addEventListener('yt-navigate-finish',()=>{
+    for (const record of records) record.clips=undefined;
+    scan();
+    schedulePosition();
+  },{signal:listeners.signal});
   function onMessage(message, sender, respond) {
     if (!connected() || sender.id !== api.runtime.id || message.action !== 'collectLinks') return;
     const items = Array.from(document.querySelectorAll('a[href]')).slice(0, 1000).map(a => ({url:direct(a.href), title:a.textContent.trim()})).filter(item => item.url);

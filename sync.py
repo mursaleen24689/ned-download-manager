@@ -94,6 +94,33 @@ for folder in ['desktop','core','integration','renderer','extension','tests']:
             s=s.replace('return () => clearInterval(recurring);','return () => { clearTimeout(first); clearInterval(recurring); };')
         if key=='desktop/browser-registration.cjs':
             s=change(s,"manifestName=browser==='Opera'?'Chrome':browser","manifestName='NED-'+(browser==='Opera'?'Chrome':browser)")
+        if key=='desktop/browser-registration.cjs':
+            s=change(s,'''                ids.add(id); matchedProfiles.add(profile.name);
+              }
+              continue;''','''                ids.add(id); matchedProfiles.add(profile.name);
+                continue;
+              }
+              // Unpacked Chrome entries can contain just location and an absolute path.
+              // Fall through to validate the actual folder, never a disabled or removed entry.
+              if (inspected.state !== 'missing' || entry?.location !== 4) continue;''')
+        if key=='extension/content.js':
+            s=change(s,'      const style=getComputedStyle(node);','''      // YouTube scrolls inside its app shell. Its zero-height body does not clip the player.
+      if (node === document.body && /(^|[.])youtube[.]com$/.test(location.hostname)) break;
+      const style=getComputedStyle(node);''')
+            s=change(s,'records.delete(record); continue;', 'records.delete(record); seen.delete(record.video); continue;')
+            s=change(s,'const above = !minimal &&', '''const inPlayer = /(^|[.])youtube[.]com$/.test(location.hostname) && record.video.closest?.('#movie_player');
+      const above = !inPlayer && !minimal &&''')
+            s=change(s,"document.addEventListener('yt-navigate-finish',position,", '''document.addEventListener('yt-navigate-finish',()=>{
+    for (const record of records) record.clips=undefined;
+    scan();
+    schedulePosition();
+  },''')
+        if key in ['extension/lifecycle.test.cjs','integration/browser-registration.test.cjs']:
+            # Keep the local regression tests when regenerating managed upstream files.
+            marker='// NED browser regressions'
+            tests=read(dst/key).split(marker,1)
+            require(len(tests)==2,'Missing NED browser test coverage')
+            s=s.rstrip()+'\n\n'+marker+tests[1]
         if key=='core/engine.mjs':
             s=change(s,'downloadDirectory, tickMs = 500','downloadDirectory, license, tickMs = 500')
             s=change(s,'    super();',"""    super();

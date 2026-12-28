@@ -107,3 +107,22 @@ test('format choices support arrow navigation and Escape restores button focus',
   assert.equal(host.shadow.chooser,undefined);assert.equal(h.context.document.activeElement,button);
   assert.equal(button.getAttribute('aria-expanded'),'false');
 });
+
+// NED browser regressions
+test('YouTube body with zero height does not hide a visible player',()=>{
+  const h=harness('content.js','success'),host=h.hosts[0];
+  const body={style:{overflow:'hidden'},isConnected:true,parentElement:null,getBoundingClientRect:()=>({left:0,top:0,right:1200,bottom:0})};
+  const player={id:'movie_player',style:{overflow:'hidden'},isConnected:true,parentElement:body,getBoundingClientRect:()=>({left:16,top:68,right:939,bottom:587})};
+  h.context.document.body=body;
+  h.video.parentElement=player;
+  h.video.closest=selector=>selector==='#movie_player'?player:null;
+  h.context.getComputedStyle=element=>element.style;
+  h.observers[0].fn();
+  assert.equal(host.style.display,'block');
+  assert.ok(parseFloat(host.style.top)>=68);
+  h.video.isConnected=false;h.events.get('resize')();
+  assert.equal(h.removed,1);
+  h.video.isConnected=true;h.context.requestAnimationFrame=fn=>{fn();return 1;};
+  h.events.get('yt-navigate-finish')();
+  assert.ok(h.observers.length>3,'the reused video must receive a new source observer');
+});
