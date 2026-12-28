@@ -6,7 +6,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-193556?style=for-the-badge" alt="MIT license"></a>
 </p>
 
-<p align="center"><a href="#installation">Installation</a> · <a href="#browser-setup">Browser setup</a> · <a href="#activation">Activation</a> · <a href="#updates">Updates</a> · <a href="https://github.com/mursaleen24689/ned-download-manager/issues">Support</a></p>
+<p align="center"><a href='https://mursaleen24689.github.io/ned-download-manager/'>Project overview</a> · <a href='#installation'>Installation</a> · <a href="#browser-setup">Browser setup</a> · <a href="#activation">Activation</a> · <a href="#updates">Updates</a> · <a href="https://github.com/mursaleen24689/ned-download-manager/issues">Support</a></p>
 
 # NED Download Manager for Windows
 
