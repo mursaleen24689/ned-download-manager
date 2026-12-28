@@ -62,6 +62,10 @@ Report issues with the installed version, Windows version, browser and steps to 
 
 </details>
 
+## Contact
+
+For license requests, activation help, or project inquiries, email Mursaleen at [mursaleen@neduet.edu.pk](mailto:mursaleen@neduet.edu.pk). Please include the project name in the subject.
+
 ## License
 
 The source is available under the [MIT License](./LICENSE). Retain the [original copyright and permission notice](./app_src/LICENSE) and applicable [third-party notices](./app_src/THIRD-PARTY.md) when redistributing.
