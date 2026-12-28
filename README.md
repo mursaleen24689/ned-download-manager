@@ -8,7 +8,7 @@
 
 <p align="center"><a href="#installation">Installation</a> · <a href="#browser-setup">Browser setup</a> · <a href="#activation">Activation</a> · <a href="#updates">Updates</a> · <a href="https://github.com/mursaleen24689/ned-download-manager/issues">Support</a></p>
 
-## Manage downloads from one window
+# NED Download Manager for Windows
 
 NED Download Manager lets you schedule large transfers, limit bandwidth and organize downloads by file type. The companion browser extension can send links and supported media to the desktop queue.
 
