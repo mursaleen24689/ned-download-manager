@@ -1,6 +1,6 @@
 {
   "name": "ned-download-manager",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A Windows download manager with segmented transfers and browser video capture",
   "main": "desktop/main.cjs",
   "private": true,
@@ -11,7 +11,7 @@
   "bugs": {
     "url": "https://github.com/mursaleen24689/ned-download-manager/issues"
   },
-  "author": "Awesome Downloader contributors",
+  "author": "NED Download Manager contributors",
   "license": "MIT",
   "dependencies": {
     "electron-updater": "6.8.12",

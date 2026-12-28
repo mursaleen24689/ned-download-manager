@@ -11,7 +11,7 @@ function friendlyUpdateError(error) {
   return 'GitHub Releases returned an unexpected response. Please try again later.';
 }
 
-function createUpdateController({ autoUpdater, app, dialog, getWindow, activeDownloadCount = () => 0, notify = () => {}, installUpdate }) {
+function createUpdateController({ autoUpdater, app, dialog, getWindow, activeDownloadCount = () => 0, notify = () => {}, installUpdate, openDownloadPage = null }) {
   let checkMode = null;
   let checking = false;
   let promptOpen = false;
@@ -44,6 +44,11 @@ function createUpdateController({ autoUpdater, app, dialog, getWindow, activeDow
     if (promptOpen) return;
     promptOpen = true;
     try {
+      if (openDownloadPage) {
+        const result = await messageBox({ type: 'info', title: 'Update available', message: `NED Download Manager ${info.version} is available.`, detail: 'Open the download page to get the new version.', buttons: ['Open download page', 'Later'], defaultId: 0, cancelId: 1, noLink: true });
+        if (result.response === 0) await openDownloadPage(info);
+        return;
+      }
       const result = await messageBox({ type: 'info', title: 'Update available', message: `NED Download Manager ${info.version} is available.`, detail: 'Download it now? You can continue using the app while it downloads.', buttons: ['Download update', 'Later'], defaultId: 0, cancelId: 1, noLink: true });
       if (result.response === 0) await autoUpdater.downloadUpdate();
     } catch (error) { await showError(error, 'manual'); }
@@ -90,9 +95,11 @@ function createUpdateController({ autoUpdater, app, dialog, getWindow, activeDow
     catch (error) { await showError(error, requestedMode); }
   };
   const start = () => {
+    const first = setTimeout(() => check(), 30000);
+    first.unref?.();
     const recurring = setInterval(() => check(), CHECK_INTERVAL_MS);
     recurring.unref?.();
-    return () => clearInterval(recurring);
+    return () => { clearTimeout(first); clearInterval(recurring); };
   };
   return { check, start, promptForAvailableUpdate };
 }

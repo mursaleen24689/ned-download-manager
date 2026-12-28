@@ -1,5 +1,5 @@
 const path = require('node:path');
-const {showProgress,closeCancelledProgress,needsCloseChoice,shouldCancelReviewOnClose}=require('./progress-window.cjs');
+const {showProgress,closeCancelledProgress,needsCloseChoice,shouldCancelReviewOnClose,CLOSE_CHOICES}=require('./progress-window.cjs');
 
 if (process.argv.includes('--native-host')) {
   require('../integration/native-host.cjs').runNativeHost();
@@ -8,12 +8,15 @@ if (process.argv.includes('--native-host')) {
   app.setName('NED Download Manager');
   // AppData writes can be virtualized when launched by an MSIX development app.
   // Chrome launched normally must see the same connector, bridge, and history.
-  const sharedDataDirectory = path.join(app.getPath('home'), '.awesome-downloader');
+  const sharedDataDirectory = path.join(app.getPath('home'), require('./profile.json').directory);
   require('node:fs').mkdirSync(sharedDataDirectory, {recursive:true});
   app.setPath('userData', sharedDataDirectory);
   const locked = app.requestSingleInstanceLock();
   let window, integrationWindow, optionsWindow, addWindow, schedulerWindow, engine, bridge, tray, updateController, openBrowserSetup, quitting = false, shutdownPromise;
   let browserSetupRequested = process.argv.includes('--browser-setup');
+  // An AppImage is mounted at a new temporary path on every launch; browsers and
+  // login items must point at the AppImage file itself.
+  const appExecutable = () => process.env.APPIMAGE || app.getPath('exe');
   const progressWindows = new Map();
   const progressWindowSizes = new WeakMap();
   const progressClosing = new WeakSet();
@@ -30,15 +33,34 @@ if (process.argv.includes('--native-host')) {
       const fs = require('node:fs/promises');
       const history = path.join(sharedDataDirectory, 'downloads.json');
       try {
-        await fs.copyFile(path.join(app.getPath('appData'), 'Awesome Downloader', 'downloads.json'), history, require('node:fs').constants.COPYFILE_EXCL);
+        await fs.copyFile(path.join(app.getPath('appData'), 'NED Download Manager', 'downloads.json'), history, require('node:fs').constants.COPYFILE_EXCL);
       } catch (error) { if (!['ENOENT','EEXIST'].includes(error.code)) throw error; }
       const { DownloadEngine } = await import('../core/engine.mjs');
       const { startBridge } = await import('../core/bridge.mjs');
+      // Linux without XDG user folders reports the home folder as Downloads.
+      let downloadDirectory = app.getPath('downloads');
+      if (path.resolve(downloadDirectory) === path.resolve(app.getPath('home'))) downloadDirectory = path.join(app.getPath('home'), 'Downloads');
       const license = require('./license.cjs').createLicenseManager(sharedDataDirectory);
-      engine = await new DownloadEngine({ license, dataDirectory: app.getPath('userData'), downloadDirectory: app.getPath('downloads') }).init();
+      const { openLicenseWindow, registerLicenseIpc } = require('./license-window.cjs');
+      const activate = () => openLicenseWindow({ parent:window, iconPath:appIconPath, license });
+      engine = await new DownloadEngine({ license, dataDirectory: app.getPath('userData'), downloadDirectory }).init();
       const syncStartupSetting = () => {
-        if (process.platform !== 'win32' || !app.isPackaged) return;
-        app.setLoginItemSettings({ openAtLogin: engine.settings.startWithWindows === true, path: app.getPath('exe'), args: ['--background'] });
+        if (!app.isPackaged) return;
+        const openAtLogin = engine.settings.startWithWindows === true;
+        if (process.platform === 'win32' || process.platform === 'darwin') {
+          app.setLoginItemSettings({ openAtLogin, path: app.getPath('exe'), args: ['--background'] });
+          return;
+        }
+        // Linux desktops start programs listed in the XDG autostart folder.
+        const fsSync = require('node:fs');
+        const autostart = path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart', 'ned-download-manager.desktop');
+        try {
+          if (openAtLogin) {
+            fsSync.mkdirSync(path.dirname(autostart), { recursive: true });
+            const quoted = '"' + appExecutable().replace(/(["`$\\])/g, '\\$1') + '"';
+            fsSync.writeFileSync(autostart, `[Desktop Entry]\nType=Application\nName=NED Download Manager\nExec=${quoted} --background\nX-GNOME-Autostart-enabled=true\n`);
+          } else fsSync.rmSync(autostart, { force: true });
+        } catch (error) { process.stderr.write(`Could not update autostart: ${error.message}\n`); }
       };
       syncStartupSetting();
       const fileIcons = require('./file-icons.cjs').createFileIconProvider({
@@ -58,6 +80,25 @@ if (process.argv.includes('--native-host')) {
       catch (error) { dialog.showErrorBox('Browser connection unavailable', error.message); }
       const root = path.join(__dirname, '..');
       const appIconPath = path.join(root, 'assets', 'app-icon.png');
+      const rendererPage = path.join(root, 'renderer', 'index.html');
+      // Every window loads the same sandboxed renderer and may never navigate or open popups.
+      const createWindow = options => {
+        const created = new BrowserWindow({ icon: appIconPath, backgroundColor: '#f0f0f0', autoHideMenuBar: true, ...options,
+          webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+        created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        created.webContents.on('will-navigate', event => event.preventDefault());
+        return created;
+      };
+      // Focuses the open dialog window, or creates, loads and shows a new one.
+      const openDialogWindow = async (current, remember, options, query) => {
+        if (current && !current.isDestroyed()) { showProgress(current); return; }
+        const created = createWindow({ show: false, ...options });
+        created.setMenu(null);
+        remember(created);
+        created.on('closed', () => remember(null));
+        await created.loadFile(rendererPage, { query });
+        showProgress(created);
+      };
       let integrationRoot = root;
       if (app.isPackaged) {
         const fs = require('node:fs/promises');
@@ -72,33 +113,32 @@ if (process.argv.includes('--native-host')) {
           filter: require('./resource-copy.cjs').copyIfChanged
         });
         const quoteBatch = value => String(value).replaceAll('%', '%%');
-        await fs.writeFile(path.join(integrationRoot, 'integration', 'native-host.cmd'),
+        if (process.platform === 'win32') await fs.writeFile(path.join(integrationRoot, 'integration', 'native-host.cmd'),
           `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${quoteBatch(app.getPath('exe'))}" "%~dp0native-host.cjs"\r\n`);
       }
       // Use the bundled runtime even in development; browsers need not inherit Node's PATH.
-      if (!app.isPackaged) {
+      if (!app.isPackaged && process.platform === 'win32') {
         const fs = require('node:fs/promises');
         await fs.writeFile(path.join(integrationRoot, 'integration', 'native-host.cmd'), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${app.getPath('exe').replaceAll('%', '%%')}" "%~dp0native-host.cjs"\r\n`);
       }
       const browserSetup = require('./browser-setup.cjs');
-      let connectedBrowsers = [], browsers = [], connectionError = '';
-      await require('./browser-registration.cjs').prepareNativeHost(integrationRoot, app.getPath('exe'));
+      let connectedBrowsers = [], browsers = [], connectionError = '', browserScanComplete = false;
+      await require('./browser-registration.cjs').prepareNativeHost(integrationRoot, appExecutable());
       // Keep the browser intent in the launch configuration as well as the
       // connector. This lets an upgraded desktop repair an older connector
       // before that connector has been replaced on disk.
-      await require('node:fs/promises').writeFile(path.join(integrationRoot, 'integration', 'desktop-launch.json'), JSON.stringify({executable:app.getPath('exe'),args:app.isPackaged ? ['--browser-download'] : [root,'--browser-download']}));
+      await require('node:fs/promises').writeFile(path.join(integrationRoot, 'integration', 'desktop-launch.json'), JSON.stringify({executable:appExecutable(),args:app.isPackaged ? ['--browser-download'] : [root,'--browser-download']}));
       const connectBrowsers = async () => {
         try {
           if (!license.isActivated()) return;
-          const registration = require('./browser-registration.cjs');
-          const { EXTENSION_ID } = require('./extension-store.cjs');
-          // Authorize the bundled identity even before the browser saves its profile.
           if (!connectBrowsers.prepared) {
+            const registration = require('./browser-registration.cjs');
+            const { EXTENSION_ID } = require('./extension-store.cjs');
             for (const browser of ['Chrome','Edge','Brave']) {
               if (await browserSetup.findBrowserExecutable(browser))
                 await registration.registerBrowser({browser,extensionId:EXTENSION_ID},{dataDirectory:sharedDataDirectory,integrationRoot});
             }
-            connectBrowsers.prepared = true;
+            connectBrowsers.prepared=true;
           }
           const inspectedBrowsers = await require('./browser-registration.cjs').connectInstalledBrowsers({ dataDirectory: app.getPath('userData'), integrationRoot }, { includeSetupState: true });
           connectedBrowsers = inspectedBrowsers.filter(browser => browser.connected);
@@ -125,71 +165,39 @@ if (process.argv.includes('--native-host')) {
           connectionError = '';
         }
         catch (error) { connectionError = error.message; }
+        browserScanComplete = true;
       };
-      await connectBrowsers();
-      const browserScan = setInterval(async () => {
-        await connectBrowsers();
+      const sendBrowserStatus = () => {
         const data = snapshot();
         if (window && !window.isDestroyed()) window.webContents.send('downloader:change', data);
         if (integrationWindow && !integrationWindow.isDestroyed()) integrationWindow.webContents.send('downloader:change', data);
+      };
+      // The scan queries the registry and icons for every browser. Run it in the
+      // background so the window does not wait for it, then publish the result.
+      connectBrowsers().then(sendBrowserStatus);
+      const browserScan = setInterval(async () => {
+        await connectBrowsers();
+        sendBrowserStatus();
       }, 15000);
       browserScan.unref();
       const integration = async () => { await connectBrowsers(); return integrationInfo(); };
-      const integrationInfo = () => ({ port: bridge?.port || null, connectedBrowsers, browsers, connectionError, extensionPath: path.join(integrationRoot, 'extension'), integrationPath: path.join(integrationRoot, 'integration'), packaged: app.isPackaged, executable: app.getPath('exe') });
+      const integrationInfo = () => ({ port: bridge?.port || null, connectedBrowsers, browsers, connectionError, browserScanComplete, extensionPath: path.join(integrationRoot, 'extension'), integrationPath: path.join(integrationRoot, 'integration'), packaged: app.isPackaged, executable: app.getPath('exe') });
       const snapshot = () => ({ ...engine.snapshot(), integration: integrationInfo(), fileIcons: fileIcons.snapshot() });
       const shutdownServices = () => shutdownPromise ||= Promise.resolve().then(() => bridge?.close()).then(() => engine?.close());
-
-      const { openLicenseWindow, registerLicenseIpc } = require('./license-window.cjs');
-      registerLicenseIpc(license, () => {
-        engine.tick();
-        connectBrowsers().catch(error => dialog.showErrorBox('Browser setup', error.message));
-      });
-      const requireLicense = (featureName = 'this feature') => {
-        if (license.isActivated()) return true;
-        openLicenseWindow({ parent: window, iconPath: appIconPath, license });
-        return false;
-      };
+      registerLicenseIpc(license, () => { engine.tick(); void connectBrowsers(); });
       const openIntegrationWindow = async () => {
-        if (!requireLicense('Browser integration')) return;
-        if (integrationWindow && !integrationWindow.isDestroyed()) { showProgress(integrationWindow); return; }
-        integrationWindow = new BrowserWindow({show:false,width:700,height:620,minWidth:620,minHeight:480,title:'Browser integration',icon:appIconPath,backgroundColor:'#f0f0f0',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-        integrationWindow.setMenu(null);
-        integrationWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-        integrationWindow.webContents.on('will-navigate',event=>event.preventDefault());
-        integrationWindow.on('closed',()=>{integrationWindow=null;});
-        await integrationWindow.loadFile(path.join(root,'renderer','index.html'),{query:{integration:'1'}});
-        showProgress(integrationWindow);
+        if (!license.isActivated()) { activate(); return; }
+        await openDialogWindow(integrationWindow, created => { integrationWindow = created; }, {width:700,height:620,minWidth:620,minHeight:480,title:'Browser integration'}, {integration:'1'});
       };
       const openOptionsWindow = async () => {
-        if (optionsWindow && !optionsWindow.isDestroyed()) { showProgress(optionsWindow); return; }
-        optionsWindow = new BrowserWindow({show:false,width:540,height:650,minWidth:500,minHeight:500,title:'Options',icon:appIconPath,backgroundColor:'#f0f0f0',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-        optionsWindow.setMenu(null);
-        optionsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-        optionsWindow.webContents.on('will-navigate',event=>event.preventDefault());
-        optionsWindow.on('closed',()=>{optionsWindow=null;});
-        await optionsWindow.loadFile(path.join(root,'renderer','index.html'),{query:{options:'1'}});
-        showProgress(optionsWindow);
+        await openDialogWindow(optionsWindow, created => { optionsWindow = created; }, {width:540,height:650,minWidth:500,minHeight:500,title:'Options'}, {options:'1'});
       };
       const openAddWindow = async ({ paste = false, scheduled = '' } = {}) => {
         if (schedulerWindow && !schedulerWindow.isDestroyed()) schedulerWindow.close();
-        if (addWindow && !addWindow.isDestroyed()) { showProgress(addWindow); return; }
-        addWindow = new BrowserWindow({show:false,width:565,height:430,minWidth:520,minHeight:390,title:'Download File Info',icon:appIconPath,backgroundColor:'#f0f0f0',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-        addWindow.setMenu(null);
-        addWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-        addWindow.webContents.on('will-navigate',event=>event.preventDefault());
-        addWindow.on('closed',()=>{addWindow=null;});
-        await addWindow.loadFile(path.join(root,'renderer','index.html'),{query:{add:'1',paste:paste?'1':'0',...(scheduled?{scheduled}: {})}});
-        showProgress(addWindow);
+        await openDialogWindow(addWindow, created => { addWindow = created; }, {width:565,height:430,minWidth:520,minHeight:390,title:'Download File Info'}, {add:'1',paste:paste?'1':'0',...(scheduled?{scheduled}: {})});
       };
       const openSchedulerWindow = async () => {
-        if (schedulerWindow && !schedulerWindow.isDestroyed()) { showProgress(schedulerWindow); return; }
-        schedulerWindow = new BrowserWindow({show:false,width:550,height:430,minWidth:500,minHeight:360,title:'Scheduler',icon:appIconPath,backgroundColor:'#f0f0f0',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-        schedulerWindow.setMenu(null);
-        schedulerWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-        schedulerWindow.webContents.on('will-navigate',event=>event.preventDefault());
-        schedulerWindow.on('closed',()=>{schedulerWindow=null;});
-        await schedulerWindow.loadFile(path.join(root,'renderer','index.html'),{query:{scheduler:'1'}});
-        showProgress(schedulerWindow);
+        await openDialogWindow(schedulerWindow, created => { schedulerWindow = created; }, {width:550,height:430,minWidth:500,minHeight:360,title:'Scheduler'}, {scheduler:'1'});
       };
       const handlers = {
         snapshot,
@@ -201,7 +209,7 @@ if (process.argv.includes('--native-host')) {
             showProgress(existing);return;
           }
           const reviewWindow=d.needsReview===true;
-          const progress=new BrowserWindow({width:565,height:reviewWindow?365:485,minWidth:540,minHeight:reviewWindow?330:440,title:d.filename,icon:appIconPath,backgroundColor:'#f0f0f0',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+          const progress=createWindow({width:565,height:reviewWindow?365:485,minWidth:540,minHeight:reviewWindow?330:440,title:d.filename});
           progress.setMenu(null);progressWindows.set(id,progress);progressWindowSizes.set(progress,{expanded:{width:565,height:485}});
           if(d.status==='complete'){progress.setMinimumSize(470,270);progress.setSize(480,280);progress.setTitle('Download complete');}
           progress.on('close',async event=>{
@@ -219,12 +227,12 @@ if (process.argv.includes('--native-host')) {
             event.preventDefault();
             progressClosePrompts.add(progress);
             try{
-              const result=await dialog.showMessageBox(progress,{type:'question',title:'Close download window',message:'What would you like to do?',detail:'Minimize keeps the download running. Cancel download stops it and closes this window.',buttons:['Minimize','Cancel download'],defaultId:0,cancelId:0,noLink:true});
-              if(result.response===0){if(!progress.isDestroyed())progress.minimize();return;}
+              const result=await dialog.showMessageBox(progress,{type:'question',title:'Close download window',message:'This download is still running.',detail:'Keep downloading closes this window and the download continues in the main window. Pause keeps what has been downloaded so you can resume later. Cancel download stops it and deletes the partly downloaded file.',buttons:CLOSE_CHOICES.map(choice=>choice.label),defaultId:0,cancelId:0,noLink:true});
+              const {action}=CLOSE_CHOICES[result.response]||CLOSE_CHOICES[0];
               const latest=engine.downloads.find(item=>item.id===id);
-              if(!needsCloseChoice(latest)){progressClosing.add(progress);if(!progress.isDestroyed())progress.close();return;}
               progressClosing.add(progress);
-              await engine.action(id,latest?.needsReview?'remove':'cancel');
+              // The transfer may have finished or stopped while the prompt was open.
+              if(action&&needsCloseChoice(latest))await engine.action(id,action);
               if(!progress.isDestroyed())progress.close();
             }catch(error){
               progressClosing.delete(progress);
@@ -232,16 +240,11 @@ if (process.argv.includes('--native-host')) {
             }finally{progressClosePrompts.delete(progress);}
           });
           progress.on('closed',()=>progressWindows.delete(id));
-          progress.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-          progress.webContents.on('will-navigate',event=>event.preventDefault());
-          await progress.loadFile(path.join(root,'renderer','index.html'),{query:{progress:id}});
+          await progress.loadFile(rendererPage,{query:{progress:id}});
           showProgress(progress);
         },
-        add: async data => {
-          if (!license.canDownload()) {
-            openLicenseWindow({ parent: window, iconPath: appIconPath, license });
-            throw new Error(`Free trial limit reached (${license.MAX_FREE_DOWNLOADS} downloads). Please activate NED Download Manager with a license key to continue downloading.`);
-          }
+        add: data => {
+          if (!license.canDownload()) { activate(); throw Error('Three downloads completed. Activate to continue.'); }
           return engine.add(data);
         },
         review: data => engine.reviewDownload(data),
@@ -254,15 +257,11 @@ if (process.argv.includes('--native-host')) {
             const result = await shell.openPath(d.path); if (result) throw new Error(result);
           } else if (action === 'openWith') {
             if (d.status !== 'complete' || !d.path) throw new Error('This download has not finished.');
+            // Only Windows has a system "Open with" chooser; elsewhere reveal the file.
+            if (process.platform !== 'win32') { shell.showItemInFolder(d.path); return; }
             await new Promise((resolve,reject)=>require('node:child_process').execFile(path.join(process.env.SystemRoot||'C:\\Windows','System32','OpenWith.exe'),[d.path],{windowsHide:true},error=>error?reject(error):resolve()));
           } else if (action === 'reveal') { if (d.path) shell.showItemInFolder(d.path); else await shell.openPath(d.directory); }
-          else {
-            if (['resume','start','retry'].includes(action) && !license.canDownload()) {
-              openLicenseWindow({parent:window,iconPath:appIconPath});
-              throw Error('Your free downloads have been used.');
-            }
-            return engine.action(id, action);
-          }
+          else if (['resume','start','retry'].includes(action) && !license.canDownload()) { activate(); throw Error('Activate to resume.'); } else return engine.action(id, action);
         },
         settings: async data => { const result = await engine.updateSettings(data); syncStartupSetting(); return result; },
         chooseDirectory: async (_data, senderWindow) => {
@@ -288,7 +287,7 @@ if (process.argv.includes('--native-host')) {
         const extensionPath = browser === 'Firefox' ? firefoxPath : path.join(integrationRoot, 'extension');
         if (action === 'open') return browserSetup.openBrowser(browser);
         if (action === 'prepare' && browser === 'Firefox') {
-          await require('./browser-registration.cjs').registerBrowser({ browser, extensionId: 'awesome-downloader@morluto.local' }, { dataDirectory: app.getPath('userData'), integrationRoot });
+          await require('./browser-registration.cjs').registerBrowser({ browser, extensionId: 'ned-download-manager@morluto.local' }, { dataDirectory: app.getPath('userData'), integrationRoot });
           await connectBrowsers();
           return { extensionPath };
         }
@@ -296,7 +295,7 @@ if (process.argv.includes('--native-host')) {
         if (action === 'folder') {
           if (browser === 'Firefox') {
             try { await require('node:fs/promises').access(extensionPath); }
-            catch { await require('./browser-registration.cjs').registerBrowser({ browser, extensionId: 'awesome-downloader@morluto.local' }, { dataDirectory: app.getPath('userData'), integrationRoot }); }
+            catch { await require('./browser-registration.cjs').registerBrowser({ browser, extensionId: 'ned-download-manager@morluto.local' }, { dataDirectory: app.getPath('userData'), integrationRoot }); }
           }
           const error = await shell.openPath(extensionPath);
           if (error) throw new Error(error);
@@ -310,17 +309,26 @@ if (process.argv.includes('--native-host')) {
         return handler(data, BrowserWindow.fromWebContents(event.sender));
       });
       ipcMain.handle('downloader:closeProgress',event=>{if(integrationWindow&&!integrationWindow.isDestroyed()&&event.senderFrame===integrationWindow.webContents.mainFrame){integrationWindow.close();return;}if(optionsWindow&&!optionsWindow.isDestroyed()&&event.senderFrame===optionsWindow.webContents.mainFrame){optionsWindow.close();return;}if(addWindow&&!addWindow.isDestroyed()&&event.senderFrame===addWindow.webContents.mainFrame){addWindow.close();return;}if(schedulerWindow&&!schedulerWindow.isDestroyed()&&event.senderFrame===schedulerWindow.webContents.mainFrame){schedulerWindow.close();return;}for(const progress of progressWindows.values())if(event.senderFrame===progress.webContents.mainFrame){progress.close();break;}});
+      // Sizes a confirmation window to its content so it has no empty space below the buttons.
+      ipcMain.handle('downloader:fitProgress',(event,{height}={})=>{
+        const progress=[...progressWindows.values()].find(item=>!item.isDestroyed()&&event.senderFrame===item.webContents.mainFrame);
+        if(!progress||!Number.isFinite(height))return;
+        const [width,outerHeight]=progress.getSize(),frame=outerHeight-progress.getContentSize()[1];
+        const target=Math.round(Math.min(900,Math.max(200,height))+frame);
+        if(target===outerHeight)return;
+        progress.setMinimumSize(540,target);progress.setSize(width,target);
+      });
       ipcMain.handle('downloader:resizeProgress',(event,{expanded}={})=>{for(const progress of progressWindows.values())if(event.senderFrame===progress.webContents.mainFrame){const remembered=progressWindowSizes.get(progress)||{expanded:{width:565,height:485}},[width,height]=progress.getSize();if(expanded){progress.setMinimumSize(540,440);progress.setSize(Math.max(540,remembered.expanded.width),Math.max(440,remembered.expanded.height),true);}else{if(height>360)remembered.expanded={width,height};progressWindowSizes.set(progress,remembered);progress.setMinimumSize(540,325);progress.setSize(Math.max(540,width),340,true);}return;}});
-      window = new BrowserWindow({ show: !browserSetupRequested && !process.argv.includes('--browser-download') && !process.argv.includes('--background'), width: 805, height: 465, minWidth: 760, minHeight: 450,
-        title: 'NED Download Manager', icon: appIconPath, backgroundColor: '#f0f0f0', autoHideMenuBar: false,
-        webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-      window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      window.webContents.on('will-navigate', event => event.preventDefault());
-      await window.loadFile(path.join(root, 'renderer', 'index.html'));
+      window = createWindow({ show: !browserSetupRequested && !process.argv.includes('--browser-download') && !process.argv.includes('--background'), width: 805, height: 465, minWidth: 760, minHeight: 450,
+        title: 'NED Download Manager', autoHideMenuBar: false });
+      await window.loadFile(rendererPage);
       desktopReady();
       const command = name => () => window.webContents.send('downloader:command', name);
       const dismissBrowserIntegration = () => { if (integrationWindow && !integrationWindow.isDestroyed()) integrationWindow.close(); };
       Menu.setApplicationMenu(Menu.buildFromTemplate([
+        // macOS shows the first menu under the app name, and text fields only
+        // get copy/paste shortcuts from an Edit menu.
+        ...(process.platform === 'darwin' ? [{ role: 'appMenu' }, { role: 'editMenu' }] : []),
         { label: 'Tasks', submenu: [ { label: 'Add new download…', accelerator: 'CmdOrCtrl+N', click: command('add') }, { label: 'Add batch download…', click: command('add') }, { label: 'Add batch download from clipboard', click: command('paste') }, { type: 'separator' },
           { label: 'Export', submenu: [{ label: 'To text file…', click: async () => {
             const result = await dialog.showSaveDialog(window, { defaultPath: 'downloads.txt', filters: [{ name: 'URL list', extensions: ['txt'] }] });
@@ -380,13 +388,16 @@ if (process.argv.includes('--native-host')) {
         app,
         dialog,
         getWindow: () => window,
-        activeDownloadCount: () => engine.downloads.filter(download => ['probing','connecting','downloading','assembling'].includes(download.status)).length,
+        activeDownloadCount: () => engine.downloads.filter(download => ['connecting','downloading','assembling'].includes(download.status)).length,
         notify: (title, body, onClick) => {
           if (!Notification.isSupported()) return;
           const notification = new Notification({ title, body });
           notification.on('click', onClick);
           notification.show();
         },
+        // Unsigned macOS builds cannot install updates in place; send the user
+        // to the release page instead.
+        openDownloadPage: process.platform === 'darwin' ? info => shell.openExternal(`https://github.com/mursaleen24689/ned-download-manager/releases/tag/v${info.version}`) : null,
         installUpdate: async () => {
           quitting = true;
           await shutdownServices();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NED Download Manager Integration",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Send links and detected direct video downloads to NED Download Manager for Windows.",
   "permissions": [
     "nativeMessaging",
@@ -18,8 +18,19 @@
     "scripts": [
       "hls.js",
       "youtube-media.js",
+      "fbcdn.js",
+      "button-settings.js",
+      "browser-downloads.js",
       "background.js"
     ]
+  },
+  "commands": {
+    "toggle-video-buttons": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Turn video download buttons on or off everywhere"
+    }
   },
   "icons": {
     "16": "icons/icon16.png",
@@ -37,7 +48,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "awesome-downloader@morluto.local",
+      "id": "ned-download-manager@morluto.local",
       "strict_min_version": "128.0",
       "data_collection_permissions": {
         "required": [
@@ -77,8 +88,20 @@
         "https://*/*"
       ],
       "js": [
+        "click-guard.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
         "media-choices.js",
         "menu-behavior.js",
+        "button-settings.js",
         "content.js"
       ],
       "all_frames": true,

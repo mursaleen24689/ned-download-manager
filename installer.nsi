@@ -1,10 +1,10 @@
 ﻿Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
-VIProductVersion "0.3.0.0"
+VIProductVersion "${NED_VERSION}.0"
 VIAddVersionKey "ProductName" "NED Download Manager"
 VIAddVersionKey "FileDescription" "NED Download Manager Setup"
-VIAddVersionKey "FileVersion" "0.3.0"
+VIAddVersionKey "FileVersion" "${NED_VERSION}"
 VIAddVersionKey "LegalCopyright" "MIT • See resources\LICENSE"
 
 
@@ -13,7 +13,7 @@ OutFile "NED-Download-Manager-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\NED Download Manager"
 
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor /SOLID zlib
 
 !define MUI_ICON "ned-logo.ico"
 !define MUI_UNICON "ned-logo.ico"
@@ -40,14 +40,41 @@ Function .onInit
 FunctionEnd
 Section "NED Download Manager" SecMain
   SetOutPath "$INSTDIR"
+  GetTempFileName $R9 "$INSTDIR"
+  IfErrors failed
+  Delete "$R9"
+  CreateDirectory "$R9"
+  IfErrors failed
+  GetTempFileName $R8 "$INSTDIR"
+  IfErrors failed
+  Delete "$R8"
+  CreateDirectory "$R8"
+  IfErrors failed
+  SetOutPath "$R9"
+  ClearErrors
   File /r "app\*.*"
+  IfErrors failed
+  SetOutPath "$INSTDIR"
+  !include "stage.nsh"
+  !include "retired.nsh"
+  RMDir "$R8"
+  RMDir "$R9"
+  Goto installed
+rollback:
+  !include "restore.nsh"
+failed:
+  MessageBox MB_OK|MB_ICONSTOP "Setup could not replace the application. Close NED Download Manager from the tray and run setup again." /SD IDOK
+  SetErrorLevel 1
+  Abort
+installed:
+  ClearErrors
   File "ned-logo.ico"
 
   WriteRegStr HKCU "Software\NED Download Manager" "Install_Dir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "DisplayName" "NED Download Manager"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "DisplayIcon" "$INSTDIR\ned-logo.ico"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "DisplayVersion" "0.3.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "DisplayVersion" "${NED_VERSION}"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NED Download Manager" "NoRepair" 1
 

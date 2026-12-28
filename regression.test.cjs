@@ -24,4 +24,14 @@ test('trial counts completions and reserves active slots',async t=>{
  assert.equal(engine.downloads.filter(d=>d.status==='complete').length,3);
  assert.equal(createLicenseManager(root).canDownload(),false);
 });
-test('CI cannot publish a partial overlay',()=>assert.doesNotMatch(fs.readFileSync('.github/workflows/sync-upstream-release.yml','utf8'),/gh release create/));
+test('the desktop, bridge and extension share NED policy',()=>{
+ const read=f=>fs.readFileSync('app_src/'+f,'utf8');
+ assert.match(read('desktop/main.cjs'),/new DownloadEngine\(\{ license,/);
+ assert.match(read('core/bridge.mjs'),/!engine.license.isActivated/);
+ assert.match(read('extension/background.js'),/com\.ned\.downloadmanager/);
+ assert.match(read('desktop/browser-registration.cjs'),/com\.ned\.downloadmanager/);
+ assert.equal(require('./app_src/desktop/extension-store.cjs').storeBrowser('Chrome'),false);
+ assert.equal(require('./app_src/extension/manifest.json').version,require('./app_src/package.json').version);
+ assert.equal(read('desktop/profile.json'),read('integration/profile.json'));
+ assert.match(fs.readFileSync('app-update.yml','utf8'),/repo: ned-download-manager/);
+});

@@ -34,7 +34,7 @@ test('automatic current-version checks stay silent', async () => {
 test('automatic missing-release checks stay silent', async () => {
   const h = harness();
   await h.controller.check();
-  h.updater.emit('error', new Error('Unable to find latest version on GitHub (https://github.com/Ahmadkhattak1/awesome-downloader/releases/latest): HTTPError: 406'));
+  h.updater.emit('error', new Error('Unable to find latest version on GitHub (https://github.com/mursaleen24689/ned-download-manager/releases/latest): HTTPError: 406'));
   await settle();
   assert.equal(h.boxes.length, 0);
 });
@@ -64,7 +64,7 @@ test('a background update uses a notification instead of a dialog', async () => 
 test('missing GitHub production release is treated as up to date without raw response data', async () => {
   const h = harness();
   await h.controller.check({ manual: true });
-  h.updater.emit('error', new Error('Unable to find latest version on GitHub (https://github.com/Ahmadkhattak1/awesome-downloader/releases/latest), please ensure a production release exists: HTTPError: 406\nHeaders: secret-noisy-response'));
+  h.updater.emit('error', new Error('Unable to find latest version on GitHub (https://github.com/mursaleen24689/ned-download-manager/releases/latest), please ensure a production release exists: HTTPError: 406\nHeaders: secret-noisy-response'));
   await settle();
   assert.equal(h.boxes.at(-1).title, 'No updates available');
   assert.doesNotMatch(h.boxes.at(-1).detail, /Headers|secret/i);

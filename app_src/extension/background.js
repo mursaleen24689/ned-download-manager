@@ -1,9 +1,10 @@
 /* Downloads require extension UI messages; page player metadata is bounded and sanitized. */
-if(typeof importScripts==='function') importScripts('hls.js','youtube-media.js');
+if(typeof importScripts==='function') importScripts('hls.js','youtube-media.js','fbcdn.js','button-settings.js','browser-downloads.js');
 const api = globalThis.browser || chrome;
 const HOST = 'com.ned.downloadmanager';
 const CACHE_KEY = 'mediaByTab';
 const SABR_KEY = 'sabrByTab';
+const BROWSER_DOWNLOAD_ACTIONS = ['browserDownloadChoice', 'browserDownloadMode', 'setBrowserDownloadMode'];
 let serial = Promise.resolve();
 // Credentials stay in worker memory and are used only for the selected observed URL.
 const requestContext = new Map();
@@ -47,7 +48,8 @@ function rememberRequest(details) {
     const name=h.name.toLowerCase();
     if(['cookie','authorization','user-agent','referer','origin'].includes(name)&&typeof h.value==='string'&&h.value.length<=16384&&!/[\r\n]/.test(h.value))headers[name]=h.value;
   }
-  tab.set(details.url,headers);if(tab.size>100)tab.delete(tab.keys().next().value);
+  // Sliced Instagram/Facebook requests are offered as their whole-track URL.
+  tab.set(globalThis.fbcdnTrack?.(details.url)?.url||details.url,headers);if(tab.size>100)tab.delete(tab.keys().next().value);
 }
 // Chromium (which now also defines `browser`) withholds Cookie and Referer unless extraHeaders is requested; Firefox has no such option.
 api.webRequest.onBeforeSendHeaders?.addListener(rememberRequest,{urls:['http://*/*','https://*/*']},['requestHeaders',...(api.webRequest.OnBeforeSendHeadersOptions?.EXTRA_HEADERS?['extraHeaders']:[])]);
@@ -124,13 +126,18 @@ async function remember(tabId, items) {
   if (tabId < 0) return;
   await updateCache(map => {
     const prior = map[tabId] || [];
-    for (const item of items.slice(0, 100)) {
-      const url = httpUrl(item.url);
+    for (let item of items.slice(0, 100)) {
+      const track=globalThis.fbcdnTrack?.(item.url);
+      const url = httpUrl(track?.url||item.url);
       if (!url || isFragment(url)) continue;
+      if (track) item={...item,format:item.format||'MP4',quality:item.quality||track.quality,bitrate:item.bitrate||track.bitrate,trackKind:track.kind,assetId:track.assetId,duration:track.duration};
       const value={url, mime: String(item.mime || '').slice(0, 100), title: String(item.title || '').slice(0, 180), quality:String(item.quality||'').slice(0,40),bitrate:Number(item.bitrate)||0,format:String(item.format||'').slice(0,20),separateAudio:!!item.separateAudio,reason:String(item.reason||'').slice(0,180),unsupported: unsupported(url, item.mime)||!!item.unsupported};
       value.audioUrl=httpUrl(item.audioUrl)||undefined;
       value.codecs=String(item.codecs||'').slice(0,200);
       value.masterUrl=httpUrl(item.masterUrl)||undefined;
+      if(item.trackKind)value.trackKind=item.trackKind==='audio'?'audio':'video';
+      if(item.assetId)value.assetId=String(item.assetId).slice(0,40);
+      if(Number(item.duration)>0)value.duration=Number(item.duration);
       const existing=prior.findIndex(v=>v.url===url);
       if(existing>=0){const previous=prior[existing];if(previous.format==='HLS'&&!item.format){if(value.title)previous.title=value.title;continue;}prior[existing]={...previous,...value,audioUrl:value.audioUrl||previous.audioUrl,codecs:value.codecs||previous.codecs,masterUrl:value.masterUrl||previous.masterUrl,title:value.title||previous.title,quality:value.quality||previous.quality,bitrate:value.bitrate||previous.bitrate,format:value.format||previous.format,separateAudio:value.separateAudio||previous.separateAudio,unsupported:value.unsupported||previous.unsupported,reason:value.reason||previous.reason};continue;}
       prior.push(value);
@@ -163,13 +170,13 @@ api.tabs.onUpdated.addListener((tabId, change) => { if (change.status === 'loadi
 api.runtime.onInstalled.addListener(async () => {
   try {
     await api.contextMenus.removeAll();
-    api.contextMenus.create({id: 'awesome-link', title: 'Download with NED Download Manager', contexts: ['link', 'video', 'audio']});
-    api.contextMenus.create({id: 'awesome-page', title: 'Find downloadable links on this page', contexts: ['page']});
+    api.contextMenus.create({id: 'ned-link', title: 'Download with NED Download Manager', contexts: ['link', 'video', 'audio']});
+    api.contextMenus.create({id: 'ned-page', title: 'Find downloadable links on this page', contexts: ['page']});
   } catch (error) { await api.storage.local.set({lastError: error.message}); }
 });
 api.contextMenus.onClicked.addListener(async (info, tab) => {
   try {
-    if (info.menuItemId === 'awesome-page') { await api.tabs.sendMessage(tab.id, {action: 'collectLinks'}); await api.action.setBadgeText({tabId: tab.id, text: 'LINK'}); return; }
+    if (info.menuItemId === 'ned-page') { await api.tabs.sendMessage(tab.id, {action: 'collectLinks'}); await api.action.setBadgeText({tabId: tab.id, text: 'LINK'}); return; }
     await enqueue({url: info.linkUrl || info.srcUrl, referer: tab?.url},tab?.id);
     await api.action.setBadgeText({tabId: tab.id, text: 'OK'});
   } catch (e) {
@@ -179,6 +186,7 @@ api.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 api.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== api.runtime.id) return false;
+  if (BROWSER_DOWNLOAD_ACTIONS.includes(message?.action)) return false; // Answered by the browser-download listener below.
   const task = async () => {
     if(message.action==='playerResponse' && sender.tab) {
       const page=new URL(sender.url || sender.tab.url || 'https://invalid.local');
@@ -229,24 +237,119 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
   task().then(respond, error => respond({ok: false, error: error.message}));
   return true;
 });
-const pendingHandoffs=new Map();
-function sharedHandoff(url,item){
-  const key=JSON.stringify([item.tabId,item.referrer||'',url]);
-  let pending=pendingHandoffs.get(key);if(pending)return pending;
-  pending=enqueue({url,filename:item.filename?.split(/[\\/]/).pop(),referer:item.referrer},item.tabId).finally(()=>pendingHandoffs.delete(key));
-  pendingHandoffs.set(key,pending);pending.catch(()=>{});return pending;
+// Video button switch: a keyboard shortcut flips it everywhere, and the toolbar
+// badge says OFF so a hidden button never looks like a detection failure.
+const buttonRules=globalThis.nedButtonSettings;
+async function showButtonState(raw){
+  if(!buttonRules)return;
+  const on=buttonRules.normalize(raw).enabled;
+  try{await api.action.setBadgeText({text:on?'':'OFF'});if(!on)await api.action.setBadgeBackgroundColor?.({color:'#6b7570'});}catch{}
 }
-api.downloads.onCreated.addListener(async item => {
-  const url=item.finalUrl||item.url;
-  let paused=false,accepted=false;
-  try {
-    if (!httpUrl(url) || item.state==='complete') return;
-    // IDM's observed ownership model: pause during handoff, resume on failure.
-    await api.downloads.pause(item.id); paused=true;
-    await sharedHandoff(url,item);accepted=true;
-    await api.downloads.cancel(item.id);
-  } catch (e) {
-    if(paused&&!accepted)await api.downloads.resume(item.id).catch(()=>{});
-    await api.storage.local.set({lastError:accepted?`The browser download could not be canceled; NED Download Manager continues the transfer: ${e.message}`:`Browser download was kept: ${e.message}`});
+async function toggleVideoButtons(){
+  const data=await api.storage.local.get(buttonRules.KEY);
+  const next=buttonRules.withEnabled(data[buttonRules.KEY],!buttonRules.normalize(data[buttonRules.KEY]).enabled);
+  await api.storage.local.set({[buttonRules.KEY]:next});
+  return next;
+}
+if(buttonRules){
+  api.commands?.onCommand?.addListener(command=>{if(command==='toggle-video-buttons')toggleVideoButtons().catch(()=>{});});
+  api.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes[buttonRules.KEY])showButtonState(changes[buttonRules.KEY].newValue);});
+  api.storage.local.get(buttonRules.KEY).then(data=>showButtonState(data[buttonRules.KEY]),()=>{});
+}
+// Ordinary browser downloads. The person chooses, once or for good, whether a
+// website's own download button saves through the browser or NED Download Manager.
+// The desktop app owns the saved choice; this extension keeps a copy for when
+// the app is closed.
+const downloadRules=globalThis.nedBrowserDownloads;
+async function cachedDownloadMode(){
+  const data=await api.storage.local.get(downloadRules.KEY);
+  return downloadRules.normalizeMode(data[downloadRules.KEY]);
+}
+async function saveDownloadMode(mode){
+  mode=downloadRules.normalizeMode(mode);
+  await api.storage.local.set({[downloadRules.KEY]:mode,[downloadRules.SYNC_KEY]:true});
+  try{await nativeSend({action:'setPreferences',browserDownloads:mode});await api.storage.local.set({[downloadRules.SYNC_KEY]:false});}catch{}
+  return mode;
+}
+async function currentDownloadMode(){
+  const cached=await cachedDownloadMode();
+  try{
+    const data=await api.storage.local.get(downloadRules.SYNC_KEY);
+    // A choice made while the app was closed is sent once it is reachable.
+    if(data[downloadRules.SYNC_KEY]){await nativeSend({action:'setPreferences',browserDownloads:cached});await api.storage.local.set({[downloadRules.SYNC_KEY]:false});return cached;}
+    const result=await Promise.race([nativeSend({action:'getPreferences'}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),2000))]);
+    const mode=downloadRules.normalizeMode(result.browserDownloads);
+    if(mode!==cached)await api.storage.local.set({[downloadRules.KEY]:mode});
+    return mode;
+  }catch{return cached;}
+}
+function tabForUrl(url){
+  for(const [tabId,urls] of requestContext)if(urls.has(url))return tabId;
+  return undefined;
+}
+async function sendBrowserDownloadToApp(item){
+  const request=downloadRules.handoff(item);
+  try{
+    await enqueue(request,tabForUrl(request.url));
+  }catch(error){
+    await api.downloads.resume(item.id).catch(()=>{});
+    await api.storage.local.set({lastError:`Browser download was kept: ${error.message}`});
+    return false;
   }
-});
+  try{await api.downloads.cancel(item.id);await api.downloads.erase?.({id:item.id});}
+  catch(error){await api.storage.local.set({lastError:`The browser download could not be canceled; NED Download Manager continues the transfer: ${error.message}`});}
+  return true;
+}
+async function updateAsks(change){
+  const data=await api.storage.session.get(downloadRules.ASK_KEY);
+  const asks=data[downloadRules.ASK_KEY]||{};change(asks);
+  await api.storage.session.set({[downloadRules.ASK_KEY]:asks});
+  return asks;
+}
+async function askAboutDownload(item){
+  const window=await api.windows.create({url:api.runtime.getURL(`ask.html?id=${encodeURIComponent(item.id)}`),type:'popup',width:440,height:268,focused:true});
+  await updateAsks(asks=>{asks[window.id]=item.id;});
+}
+async function resolveDownloadChoice({id,choice,remember}){
+  const [item]=await api.downloads.search({id:Number(id)});
+  if(!item)throw new Error('This download is no longer available.');
+  let windowId;
+  await updateAsks(asks=>{for(const [key,value] of Object.entries(asks))if(value===item.id){windowId=Number(key);delete asks[key];}});
+  if(remember)await saveDownloadMode(choice==='app'?'app':'browser');
+  if(choice==='app')await sendBrowserDownloadToApp(item);
+  else await api.downloads.resume(item.id).catch(()=>{});
+  if(windowId!==undefined)await api.windows.remove(windowId).catch(()=>{});
+  return {ok:true};
+}
+if(downloadRules&&api.downloads){
+  api.downloads.onCreated.addListener(async item=>{
+    if(!downloadRules.shouldOffer(item))return;
+    try{
+      // Pause first, so a quick file can't finish before the person chooses.
+      if(await cachedDownloadMode()==='browser'&&await currentDownloadMode()==='browser')return;
+      await api.downloads.pause(item.id);
+      const mode=await currentDownloadMode();
+      if(mode==='browser')await api.downloads.resume(item.id);
+      else if(mode==='app')await sendBrowserDownloadToApp(item);
+      else await askAboutDownload(item);
+    }catch(error){
+      await api.downloads.resume(item.id).catch(()=>{});
+      await api.storage.local.set({lastError:`Browser download was kept: ${error.message}`}).catch(()=>{});
+    }
+  });
+  // Closing the question without choosing keeps the download in the browser.
+  api.windows?.onRemoved?.addListener(async windowId=>{
+    let downloadId;
+    await updateAsks(asks=>{downloadId=asks[windowId];delete asks[windowId];});
+    if(downloadId!==undefined)await api.downloads.resume(downloadId).catch(()=>{});
+  });
+  api.runtime.onMessage.addListener((message,sender,respond)=>{
+    // Only the extension's own pages (the question window), never a web page's content script.
+    if(sender.id!==api.runtime.id||!String(sender.url||'').startsWith(api.runtime.getURL(''))||!BROWSER_DOWNLOAD_ACTIONS.includes(message?.action))return false;
+    const task=message.action==='browserDownloadChoice'?resolveDownloadChoice(message)
+      :message.action==='setBrowserDownloadMode'?saveDownloadMode(message.mode).then(mode=>({ok:true,mode}))
+      :currentDownloadMode().then(mode=>({ok:true,mode}));
+    task.then(respond,error=>respond({ok:false,error:error.message}));
+    return true;
+  });
+}
