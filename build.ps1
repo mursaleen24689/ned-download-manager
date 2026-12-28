@@ -59,7 +59,7 @@ $sha=[Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([
 @("version: $version","files:","  - url: $($setup.Name)","    sha512: $sha","    size: $($setup.Length)","path: $($setup.Name)","sha512: $sha","releaseDate: '$([DateTime]::UtcNow.ToString('o'))'")|Set-Content latest.yml -Encoding utf8
 New-Item release -ItemType Directory -Force|Out-Null
 Copy-Item $setup.FullName,latest.yml release/
+if(Test-Path release/NED-Browser-Extension.zip){Move-Item release/NED-Browser-Extension.zip ("previous-"+[guid]::NewGuid()+".zip")}
 [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path app/resources/browser/extension).Path,"$PSScriptRoot\release\NED-Browser-Extension.zip")
-Get-ChildItem release -File -Exclude SHA256SUMS.txt|ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLower()+'  '+$_.Name }|Set-Content release/SHA256SUMS.txt
+./checksums.ps1
 Get-FileHash $setup
-

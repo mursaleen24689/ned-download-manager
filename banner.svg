@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 300" width="1120" height="300" role="img" aria-label="NED Download Manager for Windows">
+<defs>
+ <linearGradient id="base" x2="1" y2=".38"><stop stop-color="#061327"/><stop offset=".68" stop-color="#0b2e52"/><stop offset="1" stop-color="#064d64"/></linearGradient>
+ <linearGradient id="ice" x2=".7" y2="1"><stop stop-color="#f5ffff"/><stop offset=".85" stop-color="#4bf2d1"/></linearGradient>
+ <pattern id="grid" width="23" height="23" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#69d8ed" opacity=".28"/></pattern>
+ <clipPath id="clip"><rect width="1120" height="300" rx="20"/></clipPath>
+</defs>
+<g clip-path="url(#clip)">
+ <rect width="1120" height="300" fill="url(#base)"/>
+ <rect x="682" width="438" height="300" fill="url(#grid)"/>
+ <g fill="none" stroke="#64ecd7" stroke-width="1">
+ <path opacity="0.11" d="M320 355 C760 149 751 433 1190 -38"/>
+ <path opacity="0.128" d="M333 358 C760 155 751 418 1190 -28"/>
+ <path opacity="0.146" d="M346 361 C760 161 751 403 1190 -18"/>
+ <path opacity="0.16399999999999998" d="M359 364 C760 167 751 388 1190 -8"/>
+ <path opacity="0.182" d="M372 367 C760 173 751 373 1190 2"/>
+ <path opacity="0.2" d="M385 370 C760 179 751 358 1190 12"/>
+ <path opacity="0.21799999999999997" d="M398 373 C760 185 751 343 1190 22"/>
+ <path opacity="0.236" d="M411 376 C760 191 751 328 1190 32"/>
+ <path opacity="0.254" d="M424 379 C760 197 751 313 1190 42"/>
+ <path opacity="0.27199999999999996" d="M437 382 C760 203 751 298 1190 52"/>
+ <path opacity="0.29" d="M450 385 C760 209 751 283 1190 62"/>
+ <path opacity="0.308" d="M463 388 C760 215 751 268 1190 72"/>
+ <path opacity="0.32599999999999996" d="M476 391 C760 221 751 253 1190 82"/>
+ <path opacity="0.344" d="M489 394 C760 227 751 238 1190 92"/>
+ </g>
+ <g font-family="Segoe UI,Arial,sans-serif">
+ <path fill="#64ead1" d="M59 56h10v10H59zm12 0h10v10H71zm-12 12h10v10H59zm12 0h10v10H71z"/>
+ <text x="97" y="73" fill="#78efda" font-size="16" letter-spacing="3" font-weight="700">WINDOWS  /  x64</text>
+ <text x="54" y="154" font-size="56" font-weight="700" letter-spacing="-1.6" fill="white">NED Download Manager</text>
+ <text x="58" y="202" fill="#c0d9eb" font-size="23">Queue files, schedule transfers and pick up where you left off.</text>
+ </g>
+ <g transform="translate(921,145)" fill="none">
+ <circle r="117" stroke="#80ebff" stroke-opacity=".2"/>
+ <circle r="101" stroke="#275d77" stroke-width="8" fill="#072441"/>
+ <circle r="101" stroke="url(#ice)" stroke-width="8" stroke-linecap="round" stroke-dasharray="500 160" transform="rotate(-90)"/>
+ <path d="M0 -52V22 M-32 -8L0 24 32 -8 M-46 36v9q0 11 11 11h70q11 0 11 -11v-9" stroke="url(#ice)" stroke-linejoin="round" stroke-linecap="round" stroke-width="13"/>
+ </g>
+</g></svg>

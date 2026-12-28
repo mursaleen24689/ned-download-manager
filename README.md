@@ -1,42 +1,68 @@
-# NED Download Manager
+<p align="center"><img src="./banner.svg" width="100%" alt="NED Download Manager for Windows x64"></p>
 
-[Download Windows setup](https://github.com/mursaleen24689/ned-download-manager/releases/latest/download/NED-Download-Manager-Setup.exe) · [Release notes](https://github.com/mursaleen24689/ned-download-manager/releases/latest) · [Browser extension ZIP](https://github.com/mursaleen24689/ned-download-manager/releases/latest/download/NED-Browser-Extension.zip)
+<p align="center">
+  <a href="https://github.com/mursaleen24689/ned-download-manager/releases/latest/download/NED-Download-Manager-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-005C59?style=for-the-badge&amp;logo=windows&amp;logoColor=white" alt="Download Windows installer"></a>
+  <a href="https://github.com/mursaleen24689/ned-download-manager/releases/latest"><img src="https://img.shields.io/github/v/release/mursaleen24689/ned-download-manager?style=for-the-badge&amp;label=Latest&amp;color=12658C" alt="Latest release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-193556?style=for-the-badge" alt="MIT license"></a>
+</p>
 
-A Windows desktop download manager with queues, scheduled transfers, resume support where available, and a companion extension for detecting media. Available formats depend on the site and the source. Only download content you are permitted to save.
+<p align="center"><a href="#installation">Installation</a> · <a href="#browser-setup">Browser setup</a> · <a href="#activation">Activation</a> · <a href="#updates">Updates</a> · <a href="https://github.com/mursaleen24689/ned-download-manager/issues">Support</a></p>
 
-## Installing or upgrading
+## Manage downloads from one window
 
-Exit the running application from the tray before installing. Run the Windows setup file under your usual account. The installer is unsigned. Use the release checksums to compare downloads. An older installer might still check a different update feed. Install 0.3.0 manually once to switch to this release channel.
+NED Download Manager lets you schedule large transfers, limit bandwidth and organize downloads by file type. The companion browser extension can send links and supported media to the desktop queue.
 
-## Trial and offline activation
+| Feature | What you can do |
+| --- | --- |
+| **Transfers** | Download in segments and resume interrupted files when the server supports it. |
+| **Queue** | Set a start time, cap simultaneous downloads or pause the whole queue. |
+| **Browser controls** | Choose whether to send downloads to the app, keep them in the browser or ask each time. |
+| **Video controls** | Toggle download buttons with **Alt + Shift + D**. Available formats depend on the source. |
 
-Three completed desktop downloads are included. Failed and cancelled transfers cost nothing. Additional queued downloads wait until activation. Browser integration requires an active license.
+## Installation
 
-1. Select **Help → Activate License** and copy your installation ID.
-2. Give that ID to the license issuer. No passwords or browser details are needed.
-3. Open the returned **.ned** file in the activation window or paste its NED1 code.
+1. [Download the Windows installer](https://github.com/mursaleen24689/ned-download-manager/releases/latest/download/NED-Download-Manager-Setup.exe). For manual upgrades, exit the running application from the system tray first.
+2. Run **NED-Download-Manager-Setup.exe** under your usual Windows account.
+3. Open the app and choose **Add URL** to start a transfer.
 
-Version 0.3.0 starts a new trial counter and replaces legacy keys. Request a new license for each installation. Keep your application data when updating. The installation ID is random and stored locally.
+The Windows installer is unsigned. Compare its SHA-256 digest with **SHA256SUMS.txt** on the [release page](https://github.com/mursaleen24689/ned-download-manager/releases/latest). Only download files and media you have permission to save.
 
-## Chrome and Edge setup
+## Browser setup
 
-1. Activate and open **Help → Browser integration**. Select your browser and copy the folder path.
-2. Disable the previous integration to avoid duplicate prompts. Visit **chrome://extensions** or **edge://extensions**.
-3. Enable **Developer mode**, select **Load unpacked**, and choose the copied folder that contains manifest.json. Use this developer option only for trusted builds. Alternatively extract the release ZIP to a permanent folder and select that folder.
-4. Return to the app, select **Refresh**, and reload the video tab. After updates, reload the extension too. For a separately extracted ZIP, replace its contents first.
+Activate the app first, then open **Help → Browser integration** and choose your browser. Use **Copy path** to copy the bundled extension folder.
 
-The extension requests access to web pages and downloads for media detection, context menus and transfer to the desktop application. It uses a local native messaging connector. Organizational browser policies can restrict unpacked extensions. No store listing is required for this manual setup.
+| Browser | Enter in the address bar |
+| --- | --- |
+| Google Chrome | `chrome://extensions` |
+| Microsoft Edge | `edge://extensions` |
 
-## Release engineering
+Disable any previous integration. Turn on **Developer mode**, select **Load unpacked** and choose the copied folder. Return to the desktop app, click **Refresh** and reload open media tabs.
 
-The desktop updater checks this repository for NED releases. Keep the installer and latest.yml together. The scheduled compatibility check reports upstream changes every six hours. A maintainer must merge and test upstream changes before release. Version 0.3.0 uses the customized 0.1.2 source base and does not include all changes from the earlier automated 0.2.2 package.
+The [standalone extension ZIP](https://github.com/mursaleen24689/ned-download-manager/releases/latest/download/NED-Browser-Extension.zip) is optional. Extract it to a permanent folder before loading it. After a desktop update, reload the extension. If using a separate ZIP, replace that folder with the latest extracted files first.
 
-Run the regression suite with Node 24 after installing dependencies in app_src. The packaging script requires a prepared NED Windows runtime under app/ with matching executable metadata, browser launcher and FFmpeg resources, the packaged dependencies under app_src/node_modules, PowerShell 7, NSIS 3 and @electron/asar. The source checkout alone lacks the runtime binaries.
+The extension uses page and download access to detect links and media. Selected requests can include sign-in headers needed for the transfer. The native connector passes the request to the local desktop application. Use developer mode only with code you trust.
 
-```powershell
-npm install --prefix app_src --ignore-scripts
-node --test regression.test.cjs "app_src/extension/*.test.cjs" "app_src/integration/*.test.cjs"
-./build.ps1 -Asar "path\to\asar.cmd"
-```
+## Activation
 
-Use [the MIT license](app_src/LICENSE) and [third-party notices](app_src/THIRD-PARTY.md) when redistributing.
+The distributed build includes **three completed desktop downloads**. Failed and cancelled transfers do not consume a trial slot. Browser integration requires activation.
+
+Open **Help → Activate License**, copy your installation ID and send it privately to the license issuer. Open the returned **.ned** file or paste the **NED1** code. Activation works offline. Legacy keys issued before 0.3.0 need replacement.
+
+## Updates
+
+The desktop app checks the NED release channel shortly after launch and every six hours while running. Use **Help → Check for updates** to check immediately. Approve the download and choose **Restart and install** after active transfers finish.
+
+[Automatic releases](https://github.com/mursaleen24689/ned-download-manager/actions/workflows/sync-upstream-release.yml) check for newer stable source versions. Compatible updates receive the NED customizations, run through the Windows tests and are published automatically. A failing candidate does not replace the working release.
+
+<details><summary><strong>Build and maintenance</strong></summary>
+
+[Release engineering guide](./MAINTENANCE.md) · [Current source revision](./channel.json) · [Workflow](./.github/workflows/sync-upstream-release.yml)
+
+Report issues with the installed version, Windows version, browser and steps to reproduce. Remove signed URLs, private files, credentials and activation information before sharing logs.
+
+</details>
+
+## License
+
+The source is available under the [MIT License](./LICENSE). Retain the [original copyright and permission notice](./app_src/LICENSE) and applicable [third-party notices](./app_src/THIRD-PARTY.md) when redistributing.
+
